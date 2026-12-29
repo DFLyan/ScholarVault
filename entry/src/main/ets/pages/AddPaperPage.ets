@@ -24,6 +24,7 @@ struct AddPaperPage {
   @State keywordsInput: string = ''
   @State doiResult: string = ''
   @State arxivResult: string = ''
+  @State pickingPdf: boolean = false
   @State pdfPath: string = ''
   @State tags: Array<Category> = []
   @State selectedTagIds: Array<number> = []
@@ -81,6 +82,7 @@ struct AddPaperPage {
 
       if (this.inputMode < 2) {
         Button('保存论文')
+          .enabled(!this.pickingPdf)
           .width('90%')
           .height(48)
           .fontSize(16)
@@ -365,6 +367,7 @@ struct AddPaperPage {
       }
 
       Button('选择 PDF 文件')
+        .enabled(!this.pickingPdf)
         .fontSize(14)
         .backgroundColor('#E8F0FE')
         .fontColor('#4A90D9')
@@ -446,6 +449,7 @@ struct AddPaperPage {
   }
 
   private async pickPdf(): Promise<void> {
+    this.pickingPdf = true
     try {
       const options = new picker.DocumentSelectOptions()
       options.fileSuffixFilters = ['.pdf']
@@ -459,16 +463,18 @@ struct AddPaperPage {
           return
         }
         const papersDir = `${context.filesDir}/papers`
-        if (!fs.accessSync(papersDir)) {
-          fs.mkdirSync(papersDir, true)
+        if (!(await fs.access(papersDir))) {
+          await fs.mkdir(papersDir, true)
         }
         const fileName = `paper_${Date.now()}.pdf`
         const destPath = `${papersDir}/${fileName}`
-        fs.copyFileSync(uris[0], destPath)
+        await fs.copyFile(uris[0], destPath)
         this.pdfPath = destPath
       }
     } catch (e) {
       this.errorMsg = '选择 PDF 文件失败'
+    } finally {
+      this.pickingPdf = false
     }
   }
 

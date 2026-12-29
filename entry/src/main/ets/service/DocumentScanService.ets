@@ -59,18 +59,21 @@ export class DocumentScanService {
 
   static async copyToScanDir(context: common.Context, sourceUri: string, fileName: string): Promise<string> {
     const scanDir = `${context.cacheDir}/scan`
-    if (!fs.accessSync(scanDir)) {
-      fs.mkdirSync(scanDir, true)
+    if (!(await fs.access(scanDir))) {
+      await fs.mkdir(scanDir, true)
     }
     const safeName = fileName.replace(/[/\\:]/g, '_')
     const destPath = `${scanDir}/${Date.now()}_${safeName}`
-    const source = fs.openSync(sourceUri, fs.OpenMode.READ_ONLY)
-    const dest = fs.openSync(destPath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
+    const source: fs.File = await fs.open(sourceUri, fs.OpenMode.READ_ONLY)
     try {
-      fs.copyFileSync(source.fd, dest.fd)
+      const dest: fs.File = await fs.open(destPath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC)
+      try {
+        await fs.copyFile(source.fd, dest.fd)
+      } finally {
+        await fs.close(dest)
+      }
     } finally {
-      fs.closeSync(source)
-      fs.closeSync(dest)
+      await fs.close(source)
     }
     return destPath
   }

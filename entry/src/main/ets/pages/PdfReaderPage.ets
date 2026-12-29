@@ -24,6 +24,7 @@ struct PdfReaderPage {
   @State annotMode: number = -1
   @State annotColorIndex: number = 0
   @State hasUnsavedAnnotations: boolean = false
+  @State savingAnnotations: boolean = false
   @State notesSheetVisible: boolean = false
   @State readerNotes: Array<ReaderNote> = []
   @State newNoteText: string = ''
@@ -53,11 +54,16 @@ struct PdfReaderPage {
     this.saveProgress(this.lastReportedPage)
   }
 
+  onBackPress(): boolean {
+    return this.savingAnnotations
+  }
+
   build() {
     Column() {
       Row() {
         Text('←')
           .fontSize(22)
+          .enabled(!this.savingAnnotations)
           .onClick(() => {
             this.saveProgress(this.lastReportedPage)
             this.getUIContext().getRouter().back()
@@ -234,8 +240,9 @@ struct PdfReaderPage {
           })
       }
 
-      if (this.hasUnsavedAnnotations) {
-        Text('保存')
+      if (this.hasUnsavedAnnotations || this.savingAnnotations) {
+        Text(this.savingAnnotations ? '保存中' : '保存')
+          .enabled(!this.savingAnnotations)
           .fontSize(13)
           .fontColor(Color.White)
           .backgroundColor('#44B949')
@@ -474,16 +481,24 @@ struct PdfReaderPage {
   }
 
   private async saveAnnotations(): Promise<void> {
+    if (this.savingAnnotations) {
+      return
+    }
+    this.savingAnnotations = true
+    // 保存期间新增的标注会由监听器重新标记为未保存。
+    this.hasUnsavedAnnotations = false
     const tmpPath = `${this.pdfPath}.tmp.pdf`
     try {
       await this.pdfController.saveDocument(tmpPath)
-      fs.copyFileSync(tmpPath, this.pdfPath)
-      fs.unlinkSync(tmpPath)
-      this.hasUnsavedAnnotations = false
+      await fs.copyFile(tmpPath, this.pdfPath)
+      await fs.unlink(tmpPath)
       this.getUIContext().getPromptAction().showToast({ message: '标注已保存' })
     } catch (e) {
+      this.hasUnsavedAnnotations = true
       hilog.error(DOMAIN, TAG, `Save annotations failed: ${(e as Error).message}`)
       this.getUIContext().getPromptAction().showToast({ message: '标注保存失败' })
+    } finally {
+      this.savingAnnotations = false
     }
   }
 

@@ -15,6 +15,7 @@ struct CitationExportPage {
   @State currentFormat: CitationFormat = CitationFormat.BIBTEX
   @State citationText: string = ''
   @State allPapers: Array<Paper> = []
+  @State exporting: boolean = false
   @State exportAll: boolean = false
   @State latexCount: number = 0
   private paperService: PaperService = new PaperService()
@@ -141,6 +142,7 @@ struct CitationExportPage {
             })
 
           Button('导出为文件')
+            .enabled(!this.exporting)
             .fontSize(16)
             .backgroundColor(Color.White)
             .fontColor('#4A90D9')
@@ -217,6 +219,7 @@ struct CitationExportPage {
   }
 
   private async exportToFile(): Promise<void> {
+    this.exporting = true
     try {
       const ext = CitationFormatHelper.getFileExtension(this.currentFormat)
       const options = new picker.DocumentSaveOptions()
@@ -224,13 +227,19 @@ struct CitationExportPage {
       const docPicker = new picker.DocumentViewPicker()
       const uris: Array<string> = await docPicker.save(options)
       if (uris.length > 0) {
-        const file = fs.openSync(uris[0], fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE)
-        fs.writeSync(file.fd, this.citationText)
-        fs.closeSync(file)
+        const text: string = this.citationText
+        const file: fs.File = await fs.open(uris[0], fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE)
+        try {
+          await fs.write(file.fd, text)
+        } finally {
+          await fs.close(file)
+        }
         this.getUIContext().getPromptAction().showToast({ message: '导出成功' })
       }
     } catch (e) {
       this.getUIContext().getPromptAction().showToast({ message: '导出失败' })
+    } finally {
+      this.exporting = false
     }
   }
 
